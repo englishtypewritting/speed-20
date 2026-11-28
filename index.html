@@ -1,0 +1,672 @@
+<!DOCTYPE html>
+<html lang="ta">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Typing Practice</title>
+  <link rel="stylesheet" href="style.css">
+  <style>
+    body {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      max-width: 1200px;
+      margin: 24px auto;
+      padding: 0 16px;
+      color: #111827;
+      background-color: #ffffff;
+    }
+    .top-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+    .controls {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+    #finishBtn {
+      padding: 8px 16px;
+      font-size: 14px;
+      font-weight: 600;
+      color: #ffffff;
+      background-color: #2563eb;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+    #finishBtn:hover {
+      background-color: #1d4ed8;
+    }
+    #finishBtn:disabled {
+      background-color: #9ca3af;
+      cursor: not-allowed;
+    }
+    #result {
+      margin-top: 20px;
+      padding: 16px;
+      border: 1px solid #e5e7eb;
+      border-radius: 8px;
+      background-color: #f9fafb;
+    }
+  </style>
+</head>
+<body>
+  <div class="top-bar">
+    <h2 style="margin: 0;">Typing Practice</h2>
+    <div class="controls">
+      <span>நேரம்: <strong id="time">9:30</strong></span>
+      <button id="finishBtn" type="button">Finish (Ctrl + Enter)</button>
+    </div>
+  </div>
+
+  <div id="passage">
+    <p>India is said to be a land of villages. Sixty-seven percent of the country's population still lives in villages. To people who live in villages, life in urban areas is full of difficulties. What they do not like is vehicular pollution, crowd, constant noise, and smoke rampant in cities, which make them feel uneasy. But those raised in cities love the hectic pace of life. They love to chase their dreams of money, power and social status. Each day brings to them new problems and complications for which they struggle to adjust to survive the rat-race of life. Definitely, there is a great difference in the lifestyle of people living in villages and cities. The need is to balance both kinds of lifestyles by incorporating good aspects from each other.
+</p>
+    <p>Life in both rural and urban areas has its own plus points and problems. One is quite different from each other. Traditionally, India is a predominantly rural country as Mahatma Gandhi had said, “The real India lives in villages”. There is a splash of festivals and fairs in villages. Here festivals are celebrated with a sense of brotherhood in a traditional way. The whole village dances to folk tunes at the time of festival whether it is Holi, Baisakhi, Pongal, Onam, Dussehra, Diwali, or Eid. All the people in the village live in bonds of fraternity. They share mutual happiness as well as sorrow with each other as per the circumstances of life. Though their lifestyle is not as advanced as what you see in the cities, rural people are warmer, and more cordial.
+</p>
+    <p>They are more considerate and know each other in the village. They do not live in a state of isolation as is the case with metropolitan cities. The natural beauty of the villages in India is simply eye-catching. The lush green fields capped around by flowers and spread an intoxicating fragrance. Birds chirp around merrily in fields, barns and village homes. Simplicity is the hallmark of life in villages. Unfortunately, the search for jobs and the glare of material comforts and facilities is leading to large-scale migration of people from rural to urban areas. Though, villages in the country are now also advancing. Urbanisation is taking place at a fast pace in many parts of rural India these days.
+</p>
+  </div>
+
+  <textarea id="box" rows="4" cols="50" placeholder="இங்கே டைப் பண்ணுங்க..."></textarea>
+  <div id="result"></div>
+
+  <script>
+    const box = document.getElementById("box");
+    const passageEl = document.getElementById("passage");
+    const timeEl = document.getElementById("time");
+    const resultEl = document.getElementById("result");
+    const finishBtn = document.getElementById("finishBtn");
+
+    const INITIAL_SECONDS = 570; // 9 நிமிடம் 30 வினாடிகள்
+    let totalSeconds = INITIAL_SECONDS;
+    let timer = null;
+    let isFinished = false;
+    let originalPassageText = "";
+    let paragraphWordCounts = [];
+
+    // எங்கிருந்தும் Copy-Paste செய்யக் கூடாது என்பதற்கான தடுப்பு
+    if (box) {
+      box.addEventListener("paste", (e) => {
+        e.preventDefault();
+      });
+
+      box.addEventListener("contextmenu", (e) => {
+        e.preventDefault();
+      });
+
+      box.addEventListener("keydown", (e) => {
+        if (
+          ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "v") ||
+          (e.shiftKey && e.key === "Insert")
+        ) {
+          e.preventDefault();
+        }
+      });
+    }
+
+    function parseParagraphsAndWords() {
+      if (!passageEl) {
+        return { paragraphs: [], allWords: [], firstParaCount: 0, paraWordCounts: [] };
+      }
+
+      const pTags = passageEl.querySelectorAll("p");
+      let paragraphs = [];
+
+      if (pTags.length > 0) {
+        paragraphs = Array.from(pTags)
+          .map((p) => p.innerText.trim())
+          .filter(Boolean);
+      } else {
+        paragraphs = (originalPassageText || passageEl.innerText.trim())
+          .split(/\n\s*\n/)
+          .map((s) => s.trim())
+          .filter(Boolean);
+      }
+
+      const paraWordLists = paragraphs.map((p) => p.split(/\s+/).filter(Boolean));
+      const paraWordCounts = paraWordLists.map((list) => list.length);
+      const firstParaCount = paraWordLists.length > 0 ? paraWordLists[0].length : 0;
+      const allWords = paraWordLists.flat();
+
+      return { paragraphs, allWords, firstParaCount, paraWordCounts };
+    }
+
+    // Paragraph Left-லிலும், Type Here Right-லிலும் வருமாறு Layout அமைத்தல்
+    function applySideBySideLayout() {
+      if (!passageEl || !box) return;
+
+      if (!originalPassageText || paragraphWordCounts.length === 0) {
+        const parsed = parseParagraphsAndWords();
+        originalPassageText = parsed.paragraphs.join("\n\n");
+        paragraphWordCounts = parsed.paraWordCounts;
+      }
+
+      let container = document.getElementById("typing-split-container");
+      if (!container) {
+        container = document.createElement("div");
+        container.id = "typing-split-container";
+
+        const parent = passageEl.parentNode;
+        parent.insertBefore(container, passageEl);
+
+        const leftPane = document.createElement("div");
+        leftPane.id = "left-passage-pane";
+        leftPane.innerHTML = `<div style="font-weight: bold; margin-bottom: 6px; color: #374151;">Paragraph (Left)</div>`;
+        leftPane.appendChild(passageEl);
+
+        const rightPane = document.createElement("div");
+        rightPane.id = "right-typing-pane";
+        rightPane.innerHTML = `<div style="font-weight: bold; margin-bottom: 6px; color: #374151;">Type Here (Right)</div>`;
+        rightPane.appendChild(box);
+
+        container.appendChild(leftPane);
+        container.appendChild(rightPane);
+      }
+
+      const isMobile = window.innerWidth < 768;
+      container.style.display = "grid";
+      container.style.gridTemplateColumns = isMobile ? "1fr" : "1fr 1fr";
+      container.style.gap = "20px";
+      container.style.alignItems = "start";
+      container.style.marginTop = "12px";
+      container.style.marginBottom = "16px";
+
+      passageEl.style.maxHeight = "360px";
+      passageEl.style.overflowY = "auto";
+      passageEl.style.padding = "12px";
+      passageEl.style.border = "1px solid #cbd5e1";
+      passageEl.style.borderRadius = "6px";
+      passageEl.style.backgroundColor = "#f8fafc";
+      passageEl.style.lineHeight = "1.85";
+
+      passageEl.querySelectorAll("p").forEach((p, idx, arr) => {
+        p.style.marginTop = "0";
+        p.style.marginBottom = idx < arr.length - 1 ? "16px" : "0";
+      });
+
+      box.style.width = "100%";
+      box.style.minHeight = "240px";
+      box.style.maxHeight = "360px";
+      box.style.boxSizing = "border-box";
+      box.style.padding = "12px";
+      box.style.borderRadius = "6px";
+      box.style.lineHeight = "1.85";
+    }
+
+    applySideBySideLayout();
+    window.addEventListener("resize", applySideBySideLayout);
+
+    function formatTime(sec) {
+      const mins = Math.floor(sec / 60);
+      const remSecs = sec % 60;
+      return `${mins}:${remSecs < 10 ? "0" : ""}${remSecs}`;
+    }
+
+    if (timeEl) {
+      timeEl.innerText = formatTime(totalSeconds);
+    }
+
+    function finishTest() {
+      if (isFinished) return;
+      isFinished = true;
+
+      if (timer !== null) {
+        clearInterval(timer);
+        timer = null;
+      }
+      if (box) {
+        box.disabled = true;
+      }
+      if (finishBtn) {
+        finishBtn.disabled = true;
+      }
+      showResult();
+    }
+
+    if (finishBtn) {
+      finishBtn.addEventListener("click", finishTest);
+    }
+
+    if (box) {
+      box.addEventListener("input", () => {
+        if (isFinished) return;
+
+        if (timer === null) {
+          timer = setInterval(() => {
+            totalSeconds--;
+            if (timeEl) {
+              timeEl.innerText = formatTime(totalSeconds);
+            }
+
+            if (totalSeconds <= 0) {
+              totalSeconds = 0;
+              if (timeEl) {
+                timeEl.innerText = formatTime(totalSeconds);
+              }
+              finishTest();
+            }
+          }, 1000);
+        }
+      });
+    }
+
+    // Ctrl + Enter அழுத்தினால் உடனே Finish ஆகும்
+    document.addEventListener("keydown", (e) => {
+      if (e.ctrlKey && e.key === "Enter") {
+        e.preventDefault();
+        finishTest();
+      }
+    });
+
+    // இரண்டு அடுத்தடுத்த original வார்த்தைகள் சேர்த்து ஒட்டி அடிக்கப்பட்டிருக்கிறதா எனப் பார்க்கிறது
+    function getJoinedPairLength(originalWords, i, userWord) {
+      if (i + 1 >= originalWords.length) return 0;
+      const combined = (originalWords[i] + originalWords[i + 1]).toLowerCase();
+      return userWord.toLowerCase() === combined ? 2 : 0;
+    }
+
+    // இரண்டு வார்த்தைகள் ஒரே வார்த்தையின் எழுத்துப் பிழை தானா என்பதைச் சரிபார்க்கிறது
+    function isLikelySpellingVariant(origWord, userWord) {
+      const a = origWord.toLowerCase();
+      const b = userWord.toLowerCase();
+      if (a === b) return false;
+
+      const lenDiff = Math.abs(a.length - b.length);
+      const maxLen = Math.max(a.length, b.length);
+      if (maxLen <= 2) return false;
+      if (lenDiff > 3) return false;
+
+      let commonChars = 0;
+      const bChars = b.split("");
+      for (const ch of a) {
+        const idx = bChars.indexOf(ch);
+        if (idx !== -1) {
+          commonChars++;
+          bChars.splice(idx, 1);
+        }
+      }
+
+      const similarity = commonChars / maxLen;
+      const sameFirstOrLast =
+        a[0] === b[0] || a[a.length - 1] === b[b.length - 1];
+
+      return sameFirstOrLast && similarity >= 0.55;
+    }
+
+    // தற்போதைய இடத்தில் original வார்த்தையுடன் பொருந்தாதபோது, அது முன்பே வந்த repeat தொடரா எனப் பார்க்கிறது
+    function getOutOfSequenceRepeatLength(originalWords, i, typedWords, j) {
+      const m = typedWords.length;
+      const lowerTyped = typedWords.map((w) => w.toLowerCase());
+      const origLower = originalWords[i]?.toLowerCase();
+
+      if (origLower && lowerTyped[j] === origLower) {
+        return 0;
+      }
+
+      const maxPhraseLen = Math.min(25, m - j);
+      for (let len = maxPhraseLen; len >= 3; len--) {
+        const targetPhrase = lowerTyped.slice(j, j + len).join(" ");
+        for (let prevIdx = 0; prevIdx <= j - len; prevIdx++) {
+          const prevPhrase = lowerTyped.slice(prevIdx, prevIdx + len).join(" ");
+          if (prevPhrase === targetPhrase) {
+            return len;
+          }
+        }
+      }
+
+      if (j > 0 && lowerTyped[j] === lowerTyped[j - 1]) {
+        return 1;
+      }
+
+      return 0;
+    }
+
+    // i மற்றும் j வரிசை நழுவும்போது, அடுத்தடுத்து 2 வார்த்தைகள் ஒத்துப்போகும் இடத்தைக் கண்டுபிடிக்கிறது
+    function findCleanSync(originalWords, startI, typedWords, startJ) {
+      const maxLook = 8;
+      for (let d = 1; d <= maxLook; d++) {
+        for (let di = 0; di <= d && startI + di + 1 < originalWords.length; di++) {
+          const dj = d - di;
+          if (startJ + dj + 1 >= typedWords.length) continue;
+
+          const o1 = originalWords[startI + di].toLowerCase();
+          const o2 = originalWords[startI + di + 1].toLowerCase();
+          const t1 = typedWords[startJ + dj].toLowerCase();
+          const t2 = typedWords[startJ + dj + 1].toLowerCase();
+
+          if (o1 === t1 && o2 === t2) {
+            return { nextI: startI + di, nextJ: startJ + dj };
+          }
+        }
+      }
+      return null;
+    }
+
+    function renderColoredRightBox(typedHtmlSegments) {
+      const rightPane = document.getElementById("right-typing-pane");
+      if (!rightPane || !box) return;
+
+      box.style.display = "none";
+
+      let coloredRightEl = document.getElementById("right-colored-output");
+      if (!coloredRightEl) {
+        coloredRightEl = document.createElement("div");
+        coloredRightEl.id = "right-colored-output";
+        rightPane.appendChild(coloredRightEl);
+      }
+
+      coloredRightEl.style.maxHeight = "360px";
+      coloredRightEl.style.minHeight = "240px";
+      coloredRightEl.style.overflowY = "auto";
+      coloredRightEl.style.padding = "12px";
+      coloredRightEl.style.border = "1px solid #cbd5e1";
+      coloredRightEl.style.borderRadius = "6px";
+      coloredRightEl.style.backgroundColor = "#ffffff";
+      coloredRightEl.style.lineHeight = "1.85";
+      coloredRightEl.style.boxSizing = "border-box";
+      coloredRightEl.innerHTML =
+        typedHtmlSegments.join(" ") ||
+        `<span style="color: #6b7280;">எதுவும் டைப் செய்யப்படவில்லை</span>`;
+    }
+
+    function showResult() {
+      applySideBySideLayout();
+
+      const parsed = parseParagraphsAndWords();
+      const originalWords = parsed.allWords;
+      const counts =
+        paragraphWordCounts.length > 0 ? paragraphWordCounts : parsed.paraWordCounts;
+
+      const paraBreakIndices = new Set();
+      let runningCount = 0;
+      for (let pIdx = 0; pIdx < counts.length - 1; pIdx++) {
+        runningCount += counts[pIdx];
+        paraBreakIndices.add(runningCount);
+      }
+
+      const rawValue = box ? box.value : "";
+      const typedWords = rawValue.trim().split(/\s+/).filter(Boolean);
+      const totalStrokes = rawValue.length;
+
+      const n = originalWords.length;
+      const m = typedWords.length;
+
+      let halfMistakeCount = 0; // 0.5 mistake எண்ணிக்கை
+      let fullMistakeCount = 0; // 1 mistake எண்ணிக்கை
+      let missingStrokes = 0;
+
+      const origStatus = Array.from({ length: n }, (_, idx) => ({
+        word: originalWords[idx],
+        state: "missing",
+      }));
+
+      const rightTypedSegments = [];
+      let matchedOrigForRight = 0;
+      const insertedBreaksOnRight = new Set();
+
+      function pushRightSegment(html, advancedOrigCount) {
+        rightTypedSegments.push(html);
+        matchedOrigForRight += advancedOrigCount;
+
+        paraBreakIndices.forEach((breakAt) => {
+          if (
+            !insertedBreaksOnRight.has(breakAt) &&
+            matchedOrigForRight >= breakAt
+          ) {
+            rightTypedSegments.push(`<br><br>`);
+            insertedBreaksOnRight.add(breakAt);
+          }
+        });
+      }
+
+      let i = 0;
+      let j = 0;
+
+      while (i < n && j < m) {
+        const origWord = originalWords[i];
+        const userWord = typedWords[j];
+        const origLower = origWord.toLowerCase();
+        const userLower = userWord.toLowerCase();
+
+        // 1. இரண்டு வார்த்தைகள் ஒட்டி அடித்தது -> 0.5 mistake
+        if (getJoinedPairLength(originalWords, i, userWord) === 2) {
+          halfMistakeCount += 1;
+          origStatus[i] = { word: origWord, state: "joined" };
+          origStatus[i + 1] = { word: originalWords[i + 1], state: "joined" };
+          pushRightSegment(
+            `<span style="color: #b45309; background: #fef3c7; padding: 1px 4px; border-radius: 4px; font-weight: bold;">${userWord}</span>`,
+            2
+          );
+          i += 2;
+          j++;
+          continue;
+        }
+
+        // 2. சரியான வார்த்தை அல்லது Caps/Small மட்டும் மாறியது
+        if (origLower === userLower) {
+          if (origWord === userWord) {
+            origStatus[i] = { word: origWord, state: "correct" };
+            pushRightSegment(
+              `<span style="color: green; font-weight: bold;">${userWord}</span>`,
+              1
+            );
+          } else {
+            halfMistakeCount += 1;
+            origStatus[i] = { word: origWord, state: "case" };
+            pushRightSegment(
+              `<span style="color: #d97706; background: #fef3c7; padding: 1px 4px; border-radius: 4px; font-weight: bold;">${userWord}</span>`,
+              1
+            );
+          }
+          i++;
+          j++;
+          continue;
+        }
+
+        // 3. உண்மையிலேயே repeat ஆன தொடரா எனப் பார்த்தல் -> 0 mistake (நீலம்)
+        const repeatLen = getOutOfSequenceRepeatLength(originalWords, i, typedWords, j);
+        if (repeatLen > 0) {
+          for (let r = 0; r < repeatLen; r++) {
+            pushRightSegment(
+              `<span style="color: #2563eb; background: #eff6ff; padding: 1px 4px; border-radius: 4px; font-weight: bold;" title="Repeated (0 mistake)">${typedWords[j + r]}</span>`,
+              0
+            );
+          }
+          j += repeatLen;
+          continue;
+        }
+
+        // 4. தற்போதைய இடத்திலேயே வார்த்தையில் எழுத்துப் பிழை (typo) -> 1 mistake
+        if (isLikelySpellingVariant(origWord, userWord)) {
+          fullMistakeCount += 1;
+          origStatus[i] = { word: origWord, state: "typo" };
+          pushRightSegment(
+            `<span style="color: #dc2626; background: #fee2e2; padding: 1px 4px; border-radius: 4px; font-weight: bold;">${userWord}</span>`,
+            1
+          );
+          i++;
+          j++;
+          continue;
+        }
+
+        // 5. அடுத்த வார்த்தை சரியாகப் பொருந்தினால் 1:1 முன்னேறுதல்
+        const nextOrigMatch =
+          i + 1 < n && originalWords[i + 1].toLowerCase() === userLower;
+        const nextTypedMatch =
+          j + 1 < m && typedWords[j + 1].toLowerCase() === origLower;
+
+        if (nextOrigMatch && !nextTypedMatch) {
+          missingStrokes += origWord.length + 1;
+          origStatus[i] = { word: origWord, state: "missing" };
+          matchedOrigForRight += 1;
+          i++;
+          continue;
+        }
+
+        if (nextTypedMatch && !nextOrigMatch) {
+          fullMistakeCount += 1;
+          pushRightSegment(
+            `<span style="color: #dc2626; background: #fee2e2; padding: 1px 4px; border-radius: 4px; font-weight: bold;">${userWord}</span>`,
+            0
+          );
+          j++;
+          continue;
+        }
+
+        // 6. பெரிய நழுவல் (shift) இருந்தால் 2-word sync மூலம் இணைத்தல்
+        const sync = findCleanSync(originalWords, i, typedWords, j);
+        if (sync && sync.nextI - i <= 5 && sync.nextJ - j <= 5) {
+          for (let k = i; k < sync.nextI; k++) {
+            missingStrokes += originalWords[k].length + 1;
+            origStatus[k] = { word: originalWords[k], state: "missing" };
+            matchedOrigForRight += 1;
+          }
+          for (let k = j; k < sync.nextJ; k++) {
+            fullMistakeCount += 1;
+            pushRightSegment(
+              `<span style="color: #dc2626; background: #fee2e2; padding: 1px 4px; border-radius: 4px; font-weight: bold;">${typedWords[k]}</span>`,
+              0
+            );
+          }
+          i = sync.nextI;
+          j = sync.nextJ;
+          continue;
+        }
+
+        // 7. வேறு எந்தப் பிழையாக இருந்தாலும் தற்போதைய 1 வார்த்தைக்கு மட்டும் 1 mistake
+        fullMistakeCount += 1;
+        origStatus[i] = { word: origWord, state: "typo" };
+        pushRightSegment(
+          `<span style="color: #dc2626; background: #fee2e2; padding: 1px 4px; border-radius: 4px; font-weight: bold;">${userWord}</span>`,
+          1
+        );
+        i++;
+        j++;
+      }
+
+      // முதல் 2 பத்திகளின் மொத்த வார்த்தை எண்ணிக்கை (3-வது பத்தி தொடங்கும் இடம்)
+      const firstTwoParasWordCount = (counts[0] || 0) + (counts[1] || 0);
+      const hasParagraphThree = counts.length >= 3;
+      const touchedThirdPara =
+        hasParagraphThree && typedWords.length > firstTwoParasWordCount;
+
+      while (i < n) {
+        const isInThirdOrLaterPara = hasParagraphThree && i >= firstTwoParasWordCount;
+
+        // 3-வது பத்தியைத் தொடவே இல்லை என்றால் missing-ஆகக் கணக்கிடக் கூடாது
+        if (isInThirdOrLaterPara && !touchedThirdPara) {
+          origStatus[i] = { word: originalWords[i], state: "untouched_p3" };
+          i++;
+          continue;
+        }
+
+        // முதல் 2 பத்திகள் அல்லது 3-வது பத்தியைத் தொட்ட பிறகு மீதமுள்ளவை -> missing
+        missingStrokes += originalWords[i].length + 1;
+        origStatus[i] = { word: originalWords[i], state: "missing" };
+        i++;
+      }
+
+      while (j < m) {
+        if (j > 0 && typedWords[j].toLowerCase() === typedWords[j - 1].toLowerCase()) {
+          pushRightSegment(
+            `<span style="color: #2563eb; background: #eff6ff; padding: 1px 4px; border-radius: 4px; font-weight: bold;" title="Repeated (0 mistake)">${typedWords[j]}</span>`,
+            0
+          );
+        } else {
+          fullMistakeCount += 1;
+          pushRightSegment(
+            `<span style="color: #dc2626; background: #fee2e2; padding: 1px 4px; border-radius: 4px; font-weight: bold;">${typedWords[j]}</span>`,
+            0
+          );
+        }
+        j++;
+      }
+
+      // Left side Paragraph-லேயே பத்திகளாக நேரடியாக கலர் செய்தல்
+      const leftHtmlParts = [];
+      for (let idx = 0; idx < n; idx++) {
+        const item = origStatus[idx];
+        let spanHtml = "";
+        if (item.state === "correct") {
+          spanHtml = `<span style="color: green; font-weight: bold;">${item.word}</span>`;
+        } else if (item.state === "case" || item.state === "joined") {
+          spanHtml = `<span style="color: #b45309; background: #fef3c7; padding: 1px 3px; border-radius: 3px; font-weight: bold;">${item.word}</span>`;
+        } else if (item.state === "typo") {
+          spanHtml = `<span style="color: #dc2626; background: #fee2e2; padding: 1px 3px; border-radius: 3px; font-weight: bold;">${item.word}</span>`;
+        } else if (item.state === "untouched_p3") {
+          spanHtml = `<span style="color: #334155;">${item.word}</span>`;
+        } else {
+          spanHtml = `<span style="color: #dc2626; text-decoration: underline; font-weight: bold;">${item.word}</span>`;
+        }
+
+        leftHtmlParts.push(spanHtml);
+        if (paraBreakIndices.has(idx + 1)) {
+          leftHtmlParts.push(`<br><br>`);
+        } else {
+          leftHtmlParts.push(` `);
+        }
+      }
+
+      if (passageEl) {
+        passageEl.innerHTML = leftHtmlParts.join("");
+      }
+
+      renderColoredRightBox(rightTypedSegments);
+
+      // Missing வார்த்தைகளுக்கு: 4 strokes = 1 mistake
+      const missingStrokeMistakes =
+        missingStrokes > 0 ? Math.ceil(missingStrokes / 4) : 0;
+
+      const totalFullMistakes = fullMistakeCount + missingStrokeMistakes;
+      const totalHalfMistakeValue = halfMistakeCount * 0.5;
+      const totalMistakes = totalFullMistakes + totalHalfMistakeValue;
+
+      // 1600 strokes-க்கு மேல் சென்றால் 1 mistake = -1.5 marks; 1600-க்குக் கீழே 1 mistake = -2 marks
+      const markPerMistake = totalStrokes >= 1600 ? 1.5 : 2;
+
+      const halfMistakeMarkReduced = Number(
+        (totalHalfMistakeValue * markPerMistake).toFixed(2)
+      );
+      const fullMistakeMarkReduced = Number(
+        (totalFullMistakes * markPerMistake).toFixed(2)
+      );
+      const totalMarkReduced = Number(
+        (halfMistakeMarkReduced + fullMistakeMarkReduced).toFixed(2)
+      );
+      const finalMarksOutOf100 = Math.max(
+        0,
+        Number((100 - totalMarkReduced).toFixed(2))
+      );
+
+      const isPassed = finalMarksOutOf100 >= 50;
+      const passFailText = isPassed ? "PASS" : "FAIL";
+      const passFailColor = isPassed ? "green" : "red";
+
+      // Typing Speed (Gross WPM, Net WPM, Strokes / Minute) கணக்கீடு
+      const elapsedSeconds = Math.max(1, INITIAL_SECONDS - totalSeconds);
+      const elapsedMinutes = elapsedSeconds / 60;
+      const grossWpm = Number((totalStrokes / 5 / elapsedMinutes).toFixed(1));
+      const netWpm = Math.max(
+        0,
+        Number((grossWpm - totalMistakes / elapsedMinutes).toFixed(1))
+      );
+      const strokesPerMinute = Math.round(totalStrokes / elapsedMinutes);
+
+      if (resultEl) {
+        resultEl.innerHTML = `
+          <h3 style="margin-top: 0;">Result</h3>
+          <p><b>0.5 Mistakes:</b> ${halfMistakeCount} (<b>${totalHalfMistakeValue}</b> mistake) — Mark குறைப்பு: <b style="color: #d97706;">-${halfMistakeMarkReduced}</b></p>
+          <p><b>1 Mistakes:</b> ${totalFullMistakes} — Mark குறைப்பு: <b style="color: red;">-${fullMistakeMarkReduced}</b></p>
+          <p><b>மொத்த Mark குறைப்பு:</b> <b style="color: red;">-${totalMarkReduced}</b></p>
+          <p><b>வேகம் (Speed):</b> Gross WPM: <b>${grossWpm}</b> | Net WPM: <b>${netWpm}</b> | Strokes/Min: <b>${strokesPerMinute}</b> (நேரம்: <b>${formatTime(elapsedSeconds)}</b>)</p>
+          <p style="font-size: 18px; margin-bottom: 0;"><b>மதிப்பெண் (100-க்கு):</b> <b style="color: #1d4ed8;">${finalMarksOutOf100} / 100</b> — <b style="color: ${passFailColor};">${passFailText}</b></p>
+        `;
+      }
+    }
+  </script>
+</body>
+</html>
